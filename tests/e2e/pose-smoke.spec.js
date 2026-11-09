@@ -28,6 +28,7 @@ async function launch(page, { control = "keyboard", mode = "free" } = {}) {
   await page.click(`[data-control=${control}]`);
   await page.click(mode === "trial" ? "#mode-select-time-trial" : "#mode-select-free-roam");
   await page.click("#start-flight");
+  await page.click("#how-continue");
 }
 
 function collectConsoleErrors(page) {
@@ -147,6 +148,10 @@ test("small screens keep selection and launch controls accessible", async ({ pag
   await expect(page.locator("[data-control=keyboard]")).toBeInViewport();
   await expect(page.locator("#start-flight")).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.click("#start-flight");
+  await page.locator("#how-continue").scrollIntoViewIfNeeded();
+  await expect(page.locator("#how-continue")).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test("holding Space flaps: speeds up, climbs, spends stamina that rests back, and wind still boosts", async ({ page }) => {
@@ -187,7 +192,7 @@ test("camera setup waits for the player to be in view, then counts down and flie
     window.__BIRD_TEST_TRACKER.getLatestLandmarks = () => (window.__bodyVisible ? real() : null);
   });
   await page.goto("/");
-  await expect(page.locator("#start-flight")).toHaveText("Camera setup");
+  await expect(page.locator("#start-flight")).toHaveText("Play");
   await launch(page, { control: "motion" });
   await expect(page.locator("#message")).toContainText("Step back");
   await expect(page.locator("#preview-wrap")).toBeVisible();
@@ -203,14 +208,6 @@ test("camera setup waits for the player to be in view, then counts down and flie
   await page.evaluate(() => { window.__bodyVisible = true; });
   await expect(page.locator("#tracking-status")).toContainText("Camera tracking");
   expect(errors).toEqual([]);
-});
-
-test("the menu start button follows the controls choice", async ({ page }) => {
-  await page.goto("/");
-  await page.click("[data-control=keyboard]");
-  await expect(page.locator("#start-flight")).toHaveText("Start flying");
-  await page.click("[data-control=motion]");
-  await expect(page.locator("#start-flight")).toHaveText("Camera setup");
 });
 
 test("Esc freezes the flight and the race clock, and resumes where it left off", async ({ page }) => {
@@ -256,9 +253,9 @@ test("sky petals: collecting counts up, a full bloom opens the next, Time Trial 
   await page.goto("/");
   await launch(page);
   await page.waitForFunction(() => window.__birdGame.state === "FLYING");
-  await expect(page.locator("#petal-counter")).toContainText("00/08");
-  await expect(page.locator("#petal-marker")).toBeVisible();
-  await expect(page.locator("#petal-distance")).toContainText(" m");
+  await expect(page.locator("#progress-counter")).toContainText("00/08");
+  await expect(page.locator("#guide-marker")).toBeVisible();
+  await expect(page.locator("#guide-distance")).toContainText(" m");
 
   const flyTo = (i) => page.evaluate((i) => {
     const petal = window.__birdGame.petalRun.petals[i];
@@ -266,22 +263,187 @@ test("sky petals: collecting counts up, a full bloom opens the next, Time Trial 
   }, i);
 
   await flyTo(0);
-  await expect(page.locator("#petal-count")).toHaveText("01/08");
+  await expect(page.locator("#progress-count")).toHaveText("01/08");
   expect(await page.evaluate(() => window.__birdGame.petalRun.petals[0].collected)).toBe(true);
   await page.screenshot({ path: "artifacts/petal-pickup.png" });
 
   for (let i = 1; i < 8; i++) {
     await flyTo(i);
-    await expect(page.locator("#petal-count")).toHaveText(i === 7 ? "00/08" : `0${i + 1}/08`);
+    await expect(page.locator("#progress-count")).toHaveText(i === 7 ? "00/08" : `0${i + 1}/08`);
   }
-  await expect(page.locator("#petal-toast")).toHaveText("Bloom 1 complete");
-  await expect(page.locator("#petal-label")).toContainText("Bloom 2");
+  await expect(page.locator("#game-toast")).toHaveText("Bloom 1 complete");
+  await expect(page.locator("#progress-label")).toContainText("Bloom 2");
   expect(await page.evaluate(() => window.__birdGame.petalRun.bloom)).toBe(2);
   expect(errors).toEqual([]);
 
   await page.goto("/");
   await launch(page, { mode: "trial" });
   await page.waitForFunction(() => window.__birdGame.state === "FLYING");
-  await expect(page.locator("#petal-counter")).toBeHidden();
-  await expect(page.locator("#petal-marker")).toBeHidden();
+  await expect(page.locator("#progress-label")).toHaveText("Rings"); // the counter tracks rings here
+  expect(await page.evaluate(() => window.__birdGame.petalRun ?? null)).toBe(null);
+});
+
+test("Play opens How to play for the chosen controls and mode, and Back returns to the menu", async ({ page }) => {
+  await page.goto("/");
+  const how = page.locator("#how-to-play");
+  await expect(how).toBeHidden();
+  await expect(page.locator("#start-flight")).toHaveText("Play");
+
+  await page.click("#start-flight");
+  await expect(how).toBeVisible();
+  await expect(page.locator("#mode-select")).toBeHidden();
+  await expect(how).toContainText("Lean, or tip your arms");
+  await expect(how).toContainText("sky petals");
+  await expect(how).toContainText("Esc");
+  await expect(page.locator("#how-continue")).toHaveText("Set up camera");
+
+  await page.click("#how-back");
+  await expect(how).toBeHidden();
+  await expect(page.locator("#mode-select")).toBeVisible();
+
+  await page.click("[data-control=keyboard]");
+  await page.click("#mode-select-time-trial");
+  await page.click("#start-flight");
+  await expect(how).toContainText("Hold Space");
+  await expect(how).not.toContainText("tip your arms");
+  await expect(how).toContainText("gold rings");
+  await expect(how).not.toContainText("sky petals");
+  await expect(page.locator("#how-continue")).toHaveText("Start flying");
+
+  await page.click("#how-continue");
+  await page.waitForFunction(() => window.__birdGame.state === "FLYING");
+  await expect(how).toBeHidden();
+});
+
+test("Time Trial: hitting an obstacle resets to the last ring with a protected flight", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await page.goto("/");
+  await launch(page, { mode: "trial" });
+  await page.waitForFunction(() => window.__birdGame.state === "FLYING");
+  await expect(page.locator("#progress-count")).toHaveText("00/08");
+  await expect(page.locator("#progress-label")).toHaveText("Rings");
+  await expect(page.locator("#guide-marker")).toBeVisible();
+
+  // Pass ring 1, then fly into the first pillar on the way to ring 5 (a low one).
+  await page.evaluate(() => {
+    const cp = window.__BIRD_CHECKPOINTS[0];
+    Object.assign(window.__birdGame.flightState.position, { x: cp.x, y: cp.y, z: cp.z });
+  });
+  await page.waitForFunction(() => window.__birdGame.courseState.nextCheckpointIndex === 1);
+  await expect(page.locator("#progress-count")).toHaveText("01/08");
+  const clockBefore = await page.evaluate(() => window.__birdGame.courseState.startTime);
+
+  await page.evaluate(() => {
+    const pillar = window.__BIRD_OBSTACLES.find((o) => o.kind === "pillar");
+    Object.assign(window.__birdGame.flightState.position, { x: pillar.x, y: 15, z: pillar.z });
+  });
+  await page.waitForFunction(() => window.__birdGame.respawnPhase === "crash");
+  await expect(page.locator("#game-toast")).toHaveText("Hit! Back to ring 1");
+  await expect(page.locator("#flight-status")).toHaveText("Resetting");
+
+  await page.waitForFunction(() => window.__birdGame.respawnPhase === "glide");
+  const cp = await page.evaluate(() => window.__BIRD_CHECKPOINTS[0]);
+  const p = await page.evaluate(() => window.__birdGame.flightState.position);
+  expect(Math.hypot(p.x - cp.x, p.y - cp.y, p.z - cp.z)).toBeLessThan(40);
+  await expect(page.locator("#flight-status")).toHaveText("Get ready");
+
+  // The grace flight can't be hit, or steered by the player.
+  const heading = await page.evaluate(() => window.__birdGame.flightState.heading);
+  await page.keyboard.down("ArrowLeft");
+  await page.evaluate(() => {
+    const pillar = window.__BIRD_OBSTACLES.find((o) => o.kind === "pillar");
+    Object.assign(window.__birdGame.flightState.position, { x: pillar.x, y: 15, z: pillar.z });
+  });
+  await page.waitForTimeout(250);
+  expect(await page.evaluate(() => window.__birdGame.respawnPhase)).toBe("glide");
+  expect(await page.evaluate(() => window.__birdGame.flightState.heading)).toBeCloseTo(heading, 5);
+  await page.keyboard.up("ArrowLeft");
+  await page.evaluate((cp) => {
+    Object.assign(window.__birdGame.flightState.position, { x: cp.x, y: cp.y, z: cp.z });
+  }, cp);
+
+  await page.waitForFunction(() => window.__birdGame.respawnPhase === null, null, { timeout: 8000 });
+  const after = await page.evaluate(() => window.__birdGame.courseState);
+  expect(after.nextCheckpointIndex).toBe(1); // progress kept
+  expect(after.startTime).toBe(clockBefore); // and the clock kept running
+  expect(errors).toEqual([]);
+});
+
+test("Free Roam has no obstacles or resets", async ({ page }) => {
+  await page.goto("/");
+  await launch(page);
+  await page.waitForFunction(() => window.__birdGame.state === "FLYING");
+  await page.evaluate(() => {
+    const pillar = window.__BIRD_OBSTACLES.find((o) => o.kind === "pillar");
+    Object.assign(window.__birdGame.flightState.position, { x: pillar.x, y: 15, z: pillar.z });
+  });
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__birdGame.respawnPhase ?? null)).toBe(null);
+});
+
+test("difficulty appears only for Time Trial, and changes the race", async ({ page }) => {
+  await page.goto("/");
+  const group = page.locator("#difficulty-group");
+  await expect(group).toBeHidden();
+  await page.click("#mode-select-time-trial");
+  await expect(group).toBeVisible();
+  await expect(page.locator("[data-difficulty=normal]")).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: "artifacts/menu-difficulty.png" });
+
+  await page.click("[data-difficulty=hard]");
+  await page.click("[data-control=keyboard]");
+  await page.click("#start-flight");
+  await expect(page.locator("#how-to-play")).toContainText("fly back to it yourself");
+  await page.click("#how-back");
+  await page.click("[data-difficulty=easy]");
+  await page.click("#start-flight");
+  await expect(page.locator("#how-to-play")).toContainText("brought back to try it again");
+  await page.click("#how-continue");
+  await page.waitForFunction(() => window.__birdGame.state === "FLYING");
+  await expect(page.locator("#mode-name")).toHaveText("Time trial \u00b7 Easy");
+  expect(await page.evaluate(() => window.__birdGame.difficulty)).toBe("easy");
+});
+
+async function missRingOne(page) {
+  await page.evaluate(() => {
+    const ring = window.__BIRD_CHECKPOINTS[0];
+    const f = window.__birdGame.flightState;
+    // Beside ring 1, far enough out to miss it even on the biggest size, heading straight past.
+    Object.assign(f.position, { x: ring.x + 34, y: ring.y, z: ring.z - 12 });
+    f.heading = 0; f.pitchAngle = 0; f.forwardSpeed = 45;
+  });
+}
+
+test("missing a ring brings you back in front of it to try again", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await page.goto("/");
+  await page.click("[data-control=keyboard]");
+  await page.click("#mode-select-time-trial");
+  await page.click("#start-flight");
+  await page.click("#how-continue");
+  await page.waitForFunction(() => window.__birdGame.state === "FLYING");
+  await page.waitForTimeout(200);
+  await missRingOne(page);
+  await page.waitForFunction(() => window.__birdGame.respawnPhase === "fadeOut", null, { timeout: 6000 });
+  await expect(page.locator("#game-toast")).toHaveText("Missed ring 1. Try again!");
+  await page.waitForFunction(() => window.__birdGame.respawnPhase === "glide");
+  const ring = await page.evaluate(() => window.__BIRD_CHECKPOINTS[0]);
+  const p = await page.evaluate(() => window.__birdGame.flightState.position);
+  expect(p.z).toBeLessThan(ring.z); // in front of the ring again
+  expect(Math.hypot(p.x - ring.x, p.z - ring.z)).toBeLessThan(90);
+  expect(errors).toEqual([]);
+});
+
+test("on Hard a missed ring is left to you", async ({ page }) => {
+  await page.goto("/");
+  await page.click("[data-control=keyboard]");
+  await page.click("#mode-select-time-trial");
+  await page.click("[data-difficulty=hard]");
+  await page.click("#start-flight");
+  await page.click("#how-continue");
+  await page.waitForFunction(() => window.__birdGame.state === "FLYING");
+  await page.waitForTimeout(200);
+  await missRingOne(page);
+  await page.waitForTimeout(2500);
+  expect(await page.evaluate(() => window.__birdGame.respawnPhase ?? null)).toBe(null);
 });

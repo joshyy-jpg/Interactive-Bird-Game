@@ -62,6 +62,7 @@ export function createScene(canvas) {
     renderer,
     render,
     updateChaseCamera,
+    snapChaseCamera: (flightState) => chase.snap(flightState),
     updateWorld: world.update,
     addToScene: (obj) => scene.add(obj),
   };

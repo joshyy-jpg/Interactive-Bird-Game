@@ -156,6 +156,7 @@
       <canvas id="scene"></canvas>
       <video id="webcam" autoplay playsinline muted></video>
       <div id="overlay">
+        <div id="screen-wipe"></div>
         <div id="message" class="panel">
           Loading pose tracker&hellip;
           <div id="calibration-bar-track"><div id="calibration-bar-fill"></div></div>
@@ -163,9 +164,9 @@
         <div id="instructions" class="panel"></div>
         <div id="debug" class="panel"></div>
         <div id="mode-name" hidden>Free roam</div>
-        <div id="petal-counter" hidden><span id="petal-count">00/08</span><span id="petal-label">Sky petals</span></div>
-        <div id="petal-marker" hidden aria-hidden="true"><i class="petal-pointer"></i><span id="petal-distance"></span></div>
-        <div id="petal-toast" role="status"></div>
+        <div id="progress-counter" hidden><span id="progress-count">00/08</span><span id="progress-label">Sky petals</span></div>
+        <div id="guide-marker" hidden aria-hidden="true"><i class="guide-pointer"></i><span id="guide-distance"></span></div>
+        <div id="game-toast" role="status"></div>
         <div id="speed-hud" hidden>
           <div class="speed-line"><span id="speed-value">16</span><span class="speed-unit">m/s</span></div>
           <div id="flight-status">Gliding</div>
@@ -208,13 +209,40 @@
               <button id="mode-select-free-roam" class="cut-button outline" data-mode="freeRoam" aria-pressed="true">Free roam</button>
               <button id="mode-select-time-trial" class="cut-button outline" data-mode="timeTrial" aria-pressed="false">Time trial</button>
             </div>
+            <div id="difficulty-group" hidden>
+              <div class="section-label" id="difficulty-heading">Difficulty</div>
+              <div class="segmented segmented-3" role="group" aria-labelledby="difficulty-heading">
+                <button class="cut-button outline" data-difficulty="easy" aria-pressed="false">Easy</button>
+                <button class="cut-button outline" data-difficulty="normal" aria-pressed="true">Normal</button>
+                <button class="cut-button outline" data-difficulty="hard" aria-pressed="false">Hard</button>
+              </div>
+            </div>
             <hr class="menu-divider" />
-            <button id="start-flight" class="cut-button solid menu-cta">Camera setup</button>
-            <p id="start-hint">Check your position before flying.</p>
+            <button id="start-flight" class="cut-button solid menu-cta">Play</button>
+            <p id="start-hint">You'll check your camera position before flying.</p>
           </aside>
           <div class="preview-caption" id="bird-name">White dove</div>
         </div>
         <button id="pause-button" class="panel cut-button" hidden>Pause [Esc]</button>
+        <div id="how-to-play" class="panel" role="dialog" aria-labelledby="how-to-play-title">
+          <h2 id="how-to-play-title">How to play</h2>
+          <div class="how-grid">
+            <div>
+              <div class="section-label">Controls</div>
+              <ul id="how-controls" class="control-list"></ul>
+            </div>
+            <div>
+              <div class="section-label">Your goal</div>
+              <p id="how-goal"></p>
+              <div class="section-label">Flying tips</div>
+              <p id="how-tip"></p>
+            </div>
+          </div>
+          <div class="how-actions">
+            <button id="how-back" class="cut-button outline">Back</button>
+            <button id="how-continue" class="cut-button solid">Set up camera</button>
+          </div>
+        </div>
         <div id="pause-menu" class="panel" role="dialog" aria-labelledby="pause-title">
           <h2 id="pause-title">Rest your wings</h2>
           <div class="pause-actions">
@@ -222,7 +250,7 @@
             <button id="pause-back" class="cut-button outline">Back to nest</button>
           </div>
           <div class="section-label">Controls</div>
-          <ul id="pause-controls"></ul>
+          <ul id="pause-controls" class="control-list"></ul>
         </div>
         <div id="timer" class="panel"></div>
         <div id="course-result" class="panel">

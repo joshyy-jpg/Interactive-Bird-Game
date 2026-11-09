@@ -1,14 +1,13 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { PETAL_CONSTANTS, edgeMarker } from "./petals.js";
+import { PETAL_CONSTANTS } from "./petals.js";
+import { createBurst } from "./burst.js";
 
 // Draws the sky petals from petals.js: a crisp, angular blossom that always
 // faces the camera, inside a slowly turning gold hexagon with a soft glow.
 // Unlit and unfogged, so a petal stays bright against the pastel sky.
 
 const FLOWER_SIZE = 5;
-const BURST_COUNT = 16;
-const BURST_LIFE = 0.9; // seconds
 
 // One angular blossom petal with a notched tip, base at the origin, pointing +y.
 function createPetalShape() {
@@ -110,53 +109,7 @@ export function createPetalField(scene) {
   });
 
   // Pickup burst: loose blossom petals thrown outward from the collected flower.
-  const burstMesh = new THREE.InstancedMesh(
-    createPetalShape(),
-    new THREE.MeshBasicMaterial({ color: 0xf9a6c6, side: THREE.DoubleSide, fog: false, toneMapped: false }),
-    BURST_COUNT
-  );
-  burstMesh.frustumCulled = false;
-  burstMesh.visible = false;
-  root.add(burstMesh);
-  const burstParts = Array.from({ length: BURST_COUNT }, () => ({
-    position: new THREE.Vector3(),
-    velocity: new THREE.Vector3(),
-    spin: new THREE.Euler(),
-    spinRate: new THREE.Vector3(),
-  }));
-  let burstAge = BURST_LIFE;
-
-  function startBurst(petal) {
-    burstAge = 0;
-    burstMesh.visible = true;
-    for (const part of burstParts) {
-      part.position.set(petal.x, petal.y, petal.z);
-      part.velocity.randomDirection().multiplyScalar(14 + Math.random() * 22);
-      part.spinRate.set(Math.random() * 8 - 4, Math.random() * 8 - 4, Math.random() * 8 - 4);
-    }
-  }
-
-  const _matrix = new THREE.Matrix4();
-  const _quat = new THREE.Quaternion();
-  const _scale = new THREE.Vector3();
-  const _point = new THREE.Vector3();
-
-  function updateBurst(dt) {
-    if (burstAge >= BURST_LIFE) return;
-    burstAge += dt;
-    const fade = Math.max(1 - burstAge / BURST_LIFE, 0);
-    burstParts.forEach((part, i) => {
-      part.velocity.y -= 12 * dt;
-      part.position.addScaledVector(part.velocity, dt);
-      part.spin.x += part.spinRate.x * dt;
-      part.spin.y += part.spinRate.y * dt;
-      part.spin.z += part.spinRate.z * dt;
-      _matrix.compose(part.position, _quat.setFromEuler(part.spin), _scale.setScalar(2.4 * fade));
-      burstMesh.setMatrixAt(i, _matrix);
-    });
-    burstMesh.instanceMatrix.needsUpdate = true;
-    if (burstAge >= BURST_LIFE) burstMesh.visible = false;
-  }
+  const burst = createBurst(root, { geometry: createPetalShape(), color: 0xf9a6c6 });
 
   return {
     /** Shows this bloom's petals, hiding any that are already collected. */
@@ -172,7 +125,7 @@ export function createPetalField(scene) {
       for (const slot of slots) {
         if (slot.petal && collected.some((p) => p.id === slot.petal.id)) slot.group.visible = false;
       }
-      startBurst(collected[0]);
+      burst.fire(collected[0]);
     },
 
     /** Bobs and spins the petals, keeping them turned to face the camera. */
@@ -184,15 +137,7 @@ export function createPetalField(scene) {
         slot.flower.rotation.z = time * 0.7 + i;
         slot.hex.rotation.z = -time * 0.45;
       });
-      updateBurst(dt);
-    },
-
-    /** Screen position for the guide marker. Call after rendering, so the camera is current. */
-    markerFor(petal, camera) {
-      _point.set(petal.x, petal.y, petal.z).applyMatrix4(camera.matrixWorldInverse);
-      const behind = _point.z > 0;
-      _point.applyMatrix4(camera.projectionMatrix);
-      return edgeMarker(_point.x, _point.y, behind);
+      burst.update(dt);
     },
   };
 }

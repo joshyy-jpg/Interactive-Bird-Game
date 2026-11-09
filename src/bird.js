@@ -36,7 +36,7 @@ export const BIRDS = {
 
 // A flat feather outline lying in the XZ plane: base at the origin, tip at
 // z = -1 (pointing backward), widest just behind the base. Scaled per feather.
-function createFeatherGeometry() {
+export function createFeatherGeometry() {
   const s = new THREE.Shape();
   s.moveTo(0, 0);
   s.quadraticCurveTo(0.6, 0.12, 0.5, 0.55);

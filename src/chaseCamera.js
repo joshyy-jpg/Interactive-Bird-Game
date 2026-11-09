@@ -90,6 +90,13 @@ export function createChaseCamera(camera, constants = CAMERA_CONSTANTS) {
     cam.bank += (deadzone(flightState.bankAngle, c.bankDeadzone) - cam.bank) * inputT;
     cam.pitch += (deadzone(flightState.pitchAngle, c.pitchDeadzone) - cam.pitch) * inputT;
 
+    place(flightState, 1 - Math.exp(-c.positionSmoothing * dt), 1 - Math.exp(-c.aimSmoothing * dt));
+  }
+
+  // Moves the camera toward its spot behind the bird; 1 means all the way there.
+  function place(flightState, positionBlend, aimBlend) {
+    const pos = flightState.position;
+
     // Basis vectors from the LAGGING camera heading. With forward =
     // (sin h, 0, cos h), the bird's left is (cos h, 0, -sin h).
     _forward.set(Math.sin(cam.heading), 0, Math.cos(cam.heading));
@@ -104,7 +111,7 @@ export function createChaseCamera(camera, constants = CAMERA_CONSTANTS) {
     _desiredPos.y += c.baseHeight - cam.pitch * c.risePerRadian;
     _desiredPos.y = Math.max(_desiredPos.y, c.minCameraHeight);
 
-    camera.position.lerp(_desiredPos, 1 - Math.exp(-c.positionSmoothing * dt));
+    camera.position.lerp(_desiredPos, positionBlend);
 
     // Aim ahead of the bird along its flight direction, tilted by the smoothed
     // pitch. Diving drops this below the bird, bringing the ground into view.
@@ -115,7 +122,7 @@ export function createChaseCamera(camera, constants = CAMERA_CONSTANTS) {
       pos.y + Math.sin(cam.pitch) * c.aimAhead + c.aimHeight,
       pos.z + Math.cos(bh) * cp * c.aimAhead
     );
-    cam.aim.lerp(_desiredAim, 1 - Math.exp(-c.aimSmoothing * dt));
+    cam.aim.lerp(_desiredAim, aimBlend);
 
     camera.up.set(0, 1, 0);
     camera.lookAt(cam.aim);
@@ -125,6 +132,15 @@ export function createChaseCamera(camera, constants = CAMERA_CONSTANTS) {
     camera.rotateZ(-cam.bank * c.rollFactor);
   }
 
-  // Exposed for tests/debugging: the camera's internal lagging state.
-  return { update, state: cam };
+  /** Jumps straight behind the bird with no swing, for when it has been moved. */
+  function snap(flightState) {
+    cam.heading = flightState.heading;
+    cam.bank = 0;
+    cam.pitch = 0;
+    cam.initialized = true;
+    place(flightState, 1, 1);
+  }
+
+  // `state` is exposed for tests/debugging: the camera's internal lagging state.
+  return { update, snap, state: cam };
 }
