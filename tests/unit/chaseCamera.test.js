@@ -168,3 +168,16 @@ test("camera never sinks below the minimum height", () => {
   const { camera } = settle(state);
   assert.ok(camera.position.y >= CAMERA_CONSTANTS.minCameraHeight - 1e-6);
 });
+
+test("snap jumps straight behind a bird that has been moved, with no swing", () => {
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000);
+  const chase = createChaseCamera(camera);
+  for (let i = 0; i < 60; i++) chase.update(makeFlightState({ bankAngle: 0.8, heading: 2 }), dt);
+  const moved = makeFlightState({ position: { x: 500, y: 90, z: -300 } });
+  chase.snap(moved);
+  assert.equal(chase.state.heading, 0);
+  assert.equal(chase.state.bank, 0);
+  assert.ok(Math.abs(camera.position.x - 500) < 1e-6);
+  assert.ok(Math.abs(camera.position.y - (90 + CAMERA_CONSTANTS.baseHeight)) < 1e-6);
+  assert.ok(Math.abs(camera.position.z - (-300 - CAMERA_CONSTANTS.distanceBack)) < 1e-6);
+});

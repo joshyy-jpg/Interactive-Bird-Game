@@ -9,7 +9,11 @@ After calibrating, pick a mode:
   islets, among floating sky islands with waterfalls, ruins and cherry trees.
   Follow the gold marker to collect sky petals: finishing a set of 8 opens a
   new one wherever you are.
-- **Time Trial** — race through 8 glowing gold rings in order, against the clock.
+- **Time Trial** — race through 8 glowing gold rings in order, against the clock,
+  climbing and diving between them. Hit a spiked crystal or pillar and you tumble
+  back to your last ring, with a short protected flight to get going again.
+  Choose Easy, Normal or Hard: easier levels have bigger rings, fewer and slower
+  obstacles, and bring you back for another try when you miss a ring.
   Your best time is remembered on this computer.
 
 ## Controls
@@ -90,6 +94,10 @@ If a control feels backwards or too sensitive, the knobs live in a few files:
 - Sky petals (how many, how close you must fly): `PETAL_CONSTANTS` at the top
   of [`src/petals.js`](src/petals.js).
 - Time Trial course layout: `CHECKPOINTS` in [`src/course.js`](src/course.js).
+- Difficulty levels: `DIFFICULTIES` in [`src/difficulty.js`](src/difficulty.js). Which obstacles
+  appear on each level is the `tier` of each entry in `OBSTACLES`.
+- Obstacle layout: `OBSTACLES` in [`src/obstacles.js`](src/obstacles.js). Reset timing:
+  `RESPAWN_CONSTANTS` in [`src/respawn.js`](src/respawn.js).
 
 If leaning one way turns the bird the *opposite* way, flip `turnSignMultiplier`
 in `src/controls.js` from `1` to `-1`.
@@ -121,6 +129,9 @@ npm run test:e2e  # browser smoke test (boots the app, checks it reaches "flying
 | `src/sky.js` / `src/sea.js` | Golden-hour sky and sun; the turquoise sea. |
 | `src/course.js` | The Time Trial checkpoint list, progress, and timer. |
 | `src/petals.js` / `src/petalModels.js` | Sky petal placement and collecting; their 3D models. |
+| `src/obstacles.js` / `src/obstacleModels.js` | Time Trial obstacles and hit detection; their 3D models. |
+| `src/respawn.js` / `src/respawnEffects.js` | The crash reset sequence and how it looks. |
+| `src/tutorial.js` / `src/tutorialSlides.js` / `src/tutorialArt.js` | The How to play slides, their text and their pictures. |
 | `src/checkpoints.js` | The glowing gold checkpoint rings. |
 | `src/bird.js` | The bird's 3D shape and flapping wings. |
 | `src/scene.js` / `src/world.js` | Lighting, seabed and islets, clouds, and the chase camera. |
@@ -134,8 +145,10 @@ animated 3D preview, then choose Camera or Keyboard and Free Roam or Time Trial.
 Each bird has a distinct silhouette, plumage, beak, and layered flight feathers;
 flight physics are shared across characters.
 
-Camera is the default. **Camera setup** shows a large mirrored view, waits until
-you're in frame, then counts down while you hold steady. Keyboard skips this:
+**Play** opens How to play slides, one control per slide, with a silhouette acting out each camera motion (or the keys to press) next to what your bird does. **Skip** jumps past them.
+
+Camera is the default. Continuing from How to play opens **Camera setup**, which shows a large mirrored view, waits until
+you're in frame, then counts down while you hold steady. Keyboard skips camera setup:
 arrow keys or WASD turn, climb, and dive, and holding Space flaps.
 
 In flight, **Pause [Esc]** freezes everything, including the race clock, and

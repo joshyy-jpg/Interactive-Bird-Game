@@ -70,7 +70,7 @@ export function createSea(scene, renderer) {
   geometry.rotateX(-Math.PI / 2);
   const sea = new THREE.Mesh(geometry, material);
   sea.position.y = SEA_LEVEL;
-  sea.renderOrder = 1; // after the opaque world, before other see-through things
+  sea.renderOrder = -1; // first of the see-through things, so clouds and glows draw over it
   sea.frustumCulled = false;
   scene.add(sea);
 

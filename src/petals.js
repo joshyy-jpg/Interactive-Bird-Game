@@ -17,7 +17,6 @@ export const PETAL_CONSTANTS = {
   besideDepth: 0.35, // "beside" spot: how far down the cliff (fraction of depth)
   underGap: 18, // "under" spot: this far below the island's tip
   minAboveSurface: 10, // never closer than this to the sea or an islet
-  markerHideDistance: 90, // on-screen petals closer than this don't need the guide marker
 };
 
 function spotHash(island) {

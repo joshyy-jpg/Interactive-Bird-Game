@@ -14,6 +14,12 @@ import {
   FLIGHT_CONSTANTS,
 } from "./flight.js";
 import { surfaceHeightAt, SPAWN_SAFE_ZONE } from "./terrain.js";
+import { findObstacleHit, obstaclesFor, OBSTACLES } from "./obstacles.js";
+import { DIFFICULTIES } from "./difficulty.js";
+import { createObstacleField } from "./obstacleModels.js";
+import { RESPAWN_CONSTANTS, startRespawn, advanceRespawn, isFlying, playerHasControl, canBeHit, wipeOpacity, isImpactFlash } from "./respawn.js";
+import { createRespawnEffects } from "./respawnEffects.js";
+import { markerFor } from "./screenMarker.js";
 import { islandFloorAt, resolveIslandCollision } from "./islands.js";
 import {
   CHECKPOINTS,
@@ -23,6 +29,10 @@ import {
   elapsedSeconds,
   getCourseSafeZones,
   shiftCourseStart,
+  respawnPoint,
+  approachPoint,
+  createMissTracker,
+  updateMissTracker,
 } from "./course.js";
 import { createCheckpoints } from "./checkpoints.js";
 import * as ui from "./ui.js";
@@ -47,12 +57,14 @@ const STATE = {
   ERROR: "ERROR",
 };
 
-const BEST_TIME_KEY = "birdgame.bestTime.v2";
+const BEST_TIME_KEY = "birdgame.bestTime.v4"; // one record per difficulty
+const LOW_STAMINA = 0.3; // warn just before flaps start weakening, at 25% (flight.js)
+const GUIDE_HIDE_DISTANCE = 90; // a target this close and on screen doesn't need the guide marker
 const MENU_VIEW_CENTER = { x: 0, y: 80, z: 0 };
 
-function loadBestTimeSeconds() {
+function loadBestTimeSeconds(difficulty) {
   try {
-    const parsed = JSON.parse(localStorage.getItem(BEST_TIME_KEY) ?? "null");
+    const parsed = JSON.parse(localStorage.getItem(`${BEST_TIME_KEY}.${difficulty}`) ?? "null");
     if (!parsed || parsed.checkpointCount !== CHECKPOINTS.length) return null;
     return parsed.seconds;
   } catch {
@@ -60,13 +72,13 @@ function loadBestTimeSeconds() {
   }
 }
 
-function saveBestTimeIfBetter(seconds) {
-  const current = loadBestTimeSeconds();
+function saveBestTimeIfBetter(seconds, difficulty) {
+  const current = loadBestTimeSeconds(difficulty);
   const isBetter = current == null || seconds < current;
   if (isBetter) {
     try {
       localStorage.setItem(
-        BEST_TIME_KEY,
+        `${BEST_TIME_KEY}.${difficulty}`,
         JSON.stringify({ seconds, checkpointCount: CHECKPOINTS.length, dateISO: new Date().toISOString() })
       );
     } catch {
@@ -89,6 +101,7 @@ const previewWrap = document.getElementById("preview-wrap");
 const app = { state: STATE.LOADING, flightState: null, courseState: null };
 window.__birdGame = app;
 window.__BIRD_CHECKPOINTS = CHECKPOINTS; // test seam: e2e can teleport toward a known gate
+window.__BIRD_OBSTACLES = OBSTACLES; // test seam: e2e can fly into a known obstacle
 
 async function main() {
   const sceneApi = createScene(canvas);
@@ -124,7 +137,9 @@ async function main() {
     sceneApi.render(); requestAnimationFrame(menuFrame);
   }
   requestAnimationFrame(menuFrame);
-  const { mode, motion } = await ui.selectMode();
+  const { mode, motion, difficulty } = await ui.selectMode();
+  const settings = DIFFICULTIES[difficulty];
+  app.difficulty = difficulty;
   menuActive = false;
   app.species = species;
   let tracker = { getLatestLandmarks: () => null };
@@ -188,7 +203,7 @@ async function main() {
   const pauseButton = document.getElementById("pause-button");
   pauseButton.hidden = false;
   const modeName = document.getElementById("mode-name");
-  modeName.textContent = mode === "timeTrial" ? "Time trial" : "Free roam";
+  modeName.textContent = mode === "timeTrial" ? `Time trial \u00b7 ${settings.name}` : "Free roam";
   modeName.hidden = false;
   const keys = new Set();
   // Holding Space flaps continuously; a quick tap still gives one short wingbeat.
@@ -211,9 +226,18 @@ async function main() {
   const groundHeightAt = (x, z) =>
     Math.max(surfaceHeightAt(x, z, activeSafeZones), islandFloorAt(x, z, floorReferenceY));
 
-  const checkpointsApi = mode === "timeTrial" ? createCheckpoints(sceneApi.scene) : null;
+  const checkpointsApi = mode === "timeTrial" ? createCheckpoints(sceneApi.scene, settings.ringScale) : null;
   let courseState = mode === "timeTrial" ? createCourseState() : null;
   let finishHandled = false;
+
+  // Obstacles and the crash reset exist only in Time Trial.
+  const activeObstacles = obstaclesFor(settings);
+  const obstacleField = mode === "timeTrial" ? createObstacleField(sceneApi.scene, activeObstacles) : null;
+  const respawnEffects = mode === "timeTrial" ? createRespawnEffects(sceneApi.scene) : null;
+  let respawn = null; // the reset in progress (see respawn.js), or null
+  let crash = null; // the tumbling bird's motion
+  let obstacleClock = 0; // only runs while the game does, so pausing freezes obstacles
+  let missTracker = createMissTracker();
 
   // Rebuild the ground immediately so newly-active safe zones (checkpoints)
   // show up right away rather than waiting for the bird to wander far enough
@@ -226,9 +250,10 @@ async function main() {
   const petalField = mode === "freeRoam" ? createPetalField(sceneApi.scene) : null;
   let petalRun = petalField ? createPetalRun(flightState0.position.x, flightState0.position.z) : null;
   let petalTargetId = null;
+  const petalLabel = () => (petalRun.bloom > 1 ? `Sky petals \u00b7 Bloom ${petalRun.bloom}` : "Sky petals");
   if (petalField) {
     petalField.setPetals(petalRun.petals);
-    ui.setPetalCount(0, PETAL_CONSTANTS.setSize, petalRun.bloom);
+    ui.setProgress(0, PETAL_CONSTANTS.setSize, petalLabel());
     app.petalRun = petalRun;
   }
 
@@ -238,12 +263,15 @@ async function main() {
   const tips = motion
     ? ["\u2039  Lean to steer  \u203a", "Or tip your arms like wings", "Flap your arms to rise", "Hold your arms up to climb", "Arms still at your sides to dive"]
     : ["\u2039  \u2190 \u2192 to steer  \u203a", "Hold Space to flap and rise", "\u2191 climb  \u00b7  \u2193 dive"];
-  if (mode === "timeTrial") tips.push("Fly through the gold rings");
+  if (mode === "timeTrial") tips.push("Follow the gold marker to the next ring", "Hit an obstacle and you go back a ring");
   else tips.push("Follow the gold marker to sky petals");
   let tipIndex = 0;
   let tipClock = 0;
   ui.setInstructions(tips[0]);
-  if (mode === "timeTrial") ui.showTimer("0.00s");
+  if (mode === "timeTrial") {
+    ui.showTimer("0.00s");
+    ui.setProgress(0, CHECKPOINTS.length, "Rings", { belowTimer: true });
+  }
 
   const controlsState = createControlsState();
   let flightState = flightState0;
@@ -253,6 +281,7 @@ async function main() {
   const speedValue = document.getElementById("speed-value");
   const staminaFill = document.getElementById("stamina-fill");
   const staminaTrack = staminaFill.parentElement;
+  const staminaWarning = document.getElementById("stamina-warning");
   const flapStatus = document.getElementById("flap-status");
   const flightStatus = document.getElementById("flight-status");
   let lastTime = performance.now();
@@ -262,10 +291,10 @@ async function main() {
   async function handleCourseFinish() {
     pauseButton.hidden = true;
     const elapsed = elapsedSeconds(courseState, performance.now() / 1000);
-    const best = saveBestTimeIfBetter(elapsed);
+    const best = saveBestTimeIfBetter(elapsed, difficulty);
     const choice = await ui.showCourseResult({
       elapsedText: `Time: ${formatSeconds(elapsed)}`,
-      bestText: `Best: ${formatSeconds(best)}`,
+      bestText: `Best on ${settings.name}: ${formatSeconds(best)}`,
     });
     if (choice === "changeMode") {
       location.reload();
@@ -279,6 +308,12 @@ async function main() {
     Object.assign(controlsState, createControlsState());
     checkpointsApi.updateVisuals(0);
     finishHandled = false;
+    respawn = null;
+    obstacleClock = 0;
+    missTracker = createMissTracker();
+    bird.group.visible = true;
+    ui.setScreenWipe(0);
+    ui.setProgress(0, CHECKPOINTS.length, "Rings", { belowTimer: true });
     pauseButton.hidden = false;
     lastTime = performance.now();
     requestAnimationFrame(loop);
@@ -331,6 +366,50 @@ async function main() {
 
   let trackingLostFor = 0;
 
+  /** The bird hit an obstacle: send it tumbling and start the reset. */
+  function startCrash() {
+    const { position, heading, pitchAngle, forwardSpeed } = flightState;
+    respawn = startRespawn();
+    crash = {
+      vx: Math.sin(heading) * Math.cos(pitchAngle) * forwardSpeed * 0.35,
+      vy: 7,
+      vz: Math.cos(heading) * Math.cos(pitchAngle) * forwardSpeed * 0.35,
+      spin: 0,
+    };
+    respawnEffects.crash(position);
+    const ringsPassed = courseState.nextCheckpointIndex;
+    ui.showToast(ringsPassed > 0 ? `Hit! Back to ring ${ringsPassed}` : "Hit! Back to the start");
+  }
+
+  /** The bird missed the next ring: fade out and bring it back for another try. */
+  function startMissReturn() {
+    respawn = startRespawn("miss");
+    ui.showToast(`Missed ring ${courseState.nextCheckpointIndex + 1}. Try again!`);
+  }
+
+  /** Under the full-screen fade: move the bird to where it picks up again, facing the next ring. */
+  function moveBirdBack(afterCrash) {
+    const spot = afterCrash ? respawnPoint(courseState) : approachPoint(courseState);
+    flightState = {
+      ...createInitialFlightState(),
+      position: { x: spot.x, y: spot.y, z: spot.z },
+      heading: spot.heading,
+      forwardSpeed: RESPAWN_CONSTANTS.glideSpeed,
+    };
+    sceneApi.snapChaseCamera(flightState);
+    respawnEffects.arrive(flightState.position);
+  }
+
+  function tumble(dt) {
+    crash.vy -= 38 * dt;
+    crash.spin += 13 * dt;
+    const p = flightState.position;
+    const x = p.x + crash.vx * dt;
+    const z = p.z + crash.vz * dt;
+    const y = Math.max(p.y + crash.vy * dt, surfaceHeightAt(x, z, activeSafeZones) + 1.5);
+    flightState = { ...flightState, position: { x, y, z }, flapPower: 0 };
+  }
+
   function loop(now) {
     if (paused) {
       lastTime = now;
@@ -373,25 +452,47 @@ async function main() {
     };
 
     const streams = windVisuals.update(flightState.position, now/1000);
-    const wind = sampleWind(flightState.position, flightState.heading, flightState.pitchAngle, streams);
-    controls.windAcceleration = wind.acceleration;
-    floorReferenceY = flightState.position.y;
-    flightState = updateFlight(flightState, controls, dt, groundHeightAt);
-    // Floating islands are solid: slide out of any rock the bird flew into.
-    const bump = resolveIslandCollision(flightState.position, FLIGHT_CONSTANTS.groundClearance);
-    if (bump.hit) flightState = { ...flightState, position: bump.position };
+    let wind = { strength: 0, acceleration: 0 };
+    obstacleClock += dt * settings.swaySpeed;
+
+    // Run the crash reset's timeline and act on its changes of phase.
+    const phaseBefore = respawn?.phase ?? null;
+    if (respawn) respawn = advanceRespawn(respawn, dt);
+    const phase = respawn?.phase ?? null;
+    if (phaseBefore !== "rewind" && phase === "rewind") moveBirdBack(phaseBefore === "crash");
+    if (phaseBefore === "glide" && phase === "shield") ui.showToast("Go!");
+    app.respawnPhase = phase;
+
+    if (isFlying(respawn)) {
+      if (!playerHasControl(respawn)) {
+        // The grace flight: straight on toward the next ring, wings beating gently.
+        controls.turnInput = 0;
+        controls.climbInput = 0;
+        controls.flapInput = RESPAWN_CONSTANTS.glideFlap;
+      }
+      wind = sampleWind(flightState.position, flightState.heading, flightState.pitchAngle, streams);
+      controls.windAcceleration = wind.acceleration;
+      floorReferenceY = flightState.position.y;
+      flightState = updateFlight(flightState, controls, dt, groundHeightAt);
+      // Floating islands are solid: slide out of any rock the bird flew into.
+      const bump = resolveIslandCollision(flightState.position, FLIGHT_CONSTANTS.groundClearance);
+      if (bump.hit) flightState = { ...flightState, position: bump.position };
+      if (obstacleField && canBeHit(respawn) && !finishHandled && findObstacleHit(flightState.position, obstacleClock, activeObstacles)) startCrash();
+    } else if (phase === "crash") {
+      tumble(dt);
+    }
 
     if (petalField) {
       const pickup = collectPetals(petalRun, flightState.position);
       if (pickup.collected.length > 0) {
         petalRun = pickup.run;
         petalField.collect(pickup.collected);
-        ui.setPetalCount(collectedCount(petalRun), PETAL_CONSTANTS.setSize, petalRun.bloom, { pulse: true });
+        ui.setProgress(collectedCount(petalRun), PETAL_CONSTANTS.setSize, petalLabel(), { pulse: true });
         if (isBloomComplete(petalRun)) {
           ui.showToast(`Bloom ${petalRun.bloom} complete`);
           petalRun = startNextBloom(petalRun, flightState.position.x, flightState.position.z);
           petalField.setPetals(petalRun.petals);
-          ui.setPetalCount(0, PETAL_CONSTANTS.setSize, petalRun.bloom);
+          ui.setProgress(0, PETAL_CONSTANTS.setSize, petalLabel());
         }
         app.petalRun = petalRun;
       }
@@ -403,12 +504,15 @@ async function main() {
     // into a still glide pose when it isn't.
     wingPhase += dt * (9 + 9 * flightState.flapPower);
 
+    const spin = respawn?.phase === "crash" ? crash.spin : 0;
     bird.setPose(
       flightState.position,
-      flightState.heading,
-      flightState.pitchAngle,
-      flightState.bankAngle
+      flightState.heading + spin * 0.4,
+      flightState.pitchAngle + spin,
+      flightState.bankAngle + spin * 0.7
     );
+    // The bird blinks while it's protected after a reset.
+    bird.group.visible = !respawn || respawn.phase === "crash" || respawn.phase === "fadeOut" || Math.sin(now * 0.028) > -0.35;
     bird.setWingFlap(wingPhase, flightState.flapPower);
     sceneApi.updateWorld(flightState.position, activeSafeZones);
     sceneApi.updateChaseCamera(flightState, dt);
@@ -416,23 +520,37 @@ async function main() {
     sceneApi.camera.fov += (targetFov-sceneApi.camera.fov)*(1-Math.exp(-2*dt));
     sceneApi.camera.updateProjectionMatrix();
     petalField?.update(now / 1000, dt, sceneApi.camera);
+    obstacleField?.update(obstacleClock);
+    respawnEffects?.update(dt, flightState.position, sceneApi.camera, respawn?.phase ?? null, now / 1000);
+    if (respawn || phaseBefore) ui.setScreenWipe(wipeOpacity(respawn), isImpactFlash(respawn));
     sceneApi.render();
+    // The guide marker points at the next petal or the next ring.
+    let guideTarget = null;
     if (petalField) {
-      const target = chooseTarget(petalRun, flightState.position, flightState.heading, petalTargetId);
-      petalTargetId = target?.id ?? null;
-      const p = flightState.position;
-      const distance = target ? Math.hypot(target.x - p.x, target.y - p.y, target.z - p.z) : 0;
-      const marker = target && petalField.markerFor(target, sceneApi.camera);
-      ui.setPetalMarker(marker && (!marker.onScreen || distance > PETAL_CONSTANTS.markerHideDistance) ? marker : null, distance);
+      guideTarget = chooseTarget(petalRun, flightState.position, flightState.heading, petalTargetId);
+      petalTargetId = guideTarget?.id ?? null;
+    } else if (mode === "timeTrial" && isFlying(respawn) && !finishHandled) {
+      guideTarget = CHECKPOINTS[courseState.nextCheckpointIndex] ?? null;
     }
+    const guideDistance = guideTarget
+      ? Math.hypot(guideTarget.x - flightState.position.x, guideTarget.y - flightState.position.y, guideTarget.z - flightState.position.z)
+      : 0;
+    const marker = guideTarget ? markerFor(guideTarget, sceneApi.camera) : null;
+    ui.setGuideMarker(marker && (!marker.onScreen || guideDistance > GUIDE_HIDE_DISTANCE) ? marker : null, guideDistance);
     speedValue.textContent = Math.round(flightState.forwardSpeed);
     const staminaPercent = Math.round(flightState.stamina * 100);
     staminaFill.style.width = `${flightState.stamina * 100}%`;
-    staminaFill.classList.toggle("tired", flightState.stamina < 0.25);
+    const staminaLow = flightState.stamina < LOW_STAMINA;
+    staminaFill.classList.toggle("tired", staminaLow);
+    staminaWarning.hidden = !staminaLow;
     staminaTrack.setAttribute("aria-valuenow", staminaPercent);
     flapStatus.textContent = `Stamina ${staminaPercent}%`;
     flightStatus.textContent =
-      wind.strength > 0.1 ? "Wind boost"
+      phase === "fadeOut" ? "Missed ring"
+      : phase === "crash" || phase === "rewind" ? "Resetting"
+      : phase === "glide" ? "Get ready"
+      : phase === "shield" ? "Shielded"
+      : wind.strength > 0.1 ? "Wind boost"
       : flightState.flapPower > 0.15 ? (flightState.stamina < 0.25 ? "Tired · glide to rest" : "Flapping")
       : flightState.pitchAngle < -0.12 ? "Diving"
       : flightState.pitchAngle > 0.12 ? "Climbing"
@@ -446,11 +564,23 @@ async function main() {
 
     if (mode === "timeTrial" && !finishHandled) {
       const nowSeconds = now / 1000;
-      courseState = updateCourseState(courseState, flightState.position, nowSeconds);
+      const ringsBefore = courseState.nextCheckpointIndex;
+      if (isFlying(respawn)) courseState = updateCourseState(courseState, flightState.position, nowSeconds, settings.ringScale);
       app.courseState = courseState;
       checkpointsApi.updateVisuals(courseState.nextCheckpointIndex);
+      if (courseState.nextCheckpointIndex !== ringsBefore) {
+        ui.setProgress(courseState.nextCheckpointIndex, CHECKPOINTS.length, "Rings", { belowTimer: true, pulse: true });
+      }
       checkpointsApi.animate(nowSeconds);
       ui.showTimer(formatSeconds(elapsedSeconds(courseState, nowSeconds)));
+
+      if (respawn) {
+        missTracker = createMissTracker();
+      } else if (settings.missRecovery && courseState.status !== "finished") {
+        const watch = updateMissTracker(missTracker, courseState.nextCheckpointIndex, flightState.position);
+        missTracker = watch.tracker;
+        if (watch.missed) startMissReturn();
+      }
 
       if (courseState.status === "finished") {
         finishHandled = true;

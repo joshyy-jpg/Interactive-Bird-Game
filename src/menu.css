@@ -48,27 +48,33 @@ button { font: inherit; }
 .segmented .cut-button { padding: clamp(9px, 1.7vh, 13px) 4px; }
 .segmented .cut-button[aria-pressed=true] { background: var(--gold); color: var(--ink); }
 .segmented .cut-button[aria-pressed=true]::before { display: none; }
+#difficulty-group { margin-top: clamp(8px, 1.6vh, 14px); }
+.segmented-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .menu-cta { padding: clamp(13px, 2.4vh, 18px) 8px; font-size: 23px; }
 #start-hint { margin: 10px 0 0; font: 400 14px/1.35 var(--body); color: var(--muted); }
 .preview-caption { position: absolute; right: 38px; bottom: 34px; font: 400 clamp(26px, 3vw, 38px)/1 var(--display); letter-spacing: 0.07em; text-transform: uppercase; color: var(--paper); text-shadow: 0 2px 10px rgba(16, 40, 48, 0.55); }
 
 /* --- Dark panels: messages, results, pause --- */
-#message, #error, #course-result, #pause-menu { box-sizing: border-box; background: var(--ink); color: var(--paper); text-shadow: none; padding: 26px 30px; border-radius: 0; clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px); }
+#message, #error, #course-result, #pause-menu, #how-to-play { box-sizing: border-box; background: var(--ink); color: var(--paper); text-shadow: none; padding: 26px 30px; border-radius: 0; clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px); }
 #message { font: 500 22px/1.25 var(--ui); letter-spacing: 0.03em; }
 #error { color: #ffb4a0; font: 400 16px/1.45 var(--body); white-space: pre-line; }
 #calibration-bar-track { width: 100%; max-width: 320px; height: 8px; border: 0; border-radius: 0; background: var(--hairline); transform: skewX(-20deg); }
 #calibration-bar-fill { background: var(--gold); }
-#course-result h2, #pause-menu h2 { margin: 0 0 14px; font: 400 40px/1.05 var(--display); letter-spacing: 0.05em; text-transform: uppercase; }
+#course-result h2, #pause-menu h2, #how-to-play h2 { margin: 0 0 14px; font: 400 40px/1.05 var(--display); letter-spacing: 0.05em; text-transform: uppercase; }
 #course-result-time { font: 400 42px/1.1 var(--display); letter-spacing: 0.03em; }
 #course-result-best { font: 500 19px/1.2 var(--ui); letter-spacing: 0.06em; color: var(--muted); }
 .result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .result-actions .cut-button, .pause-actions .cut-button { padding: 15px 14px; }
 #pause-menu { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto; text-align: left; }
 #pause-menu.open { display: block; }
+#how-to-play { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(780px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto; text-align: left; }
+#how-to-play.open { display: block; }
+.how-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; margin-top: 18px; }
+.how-actions .cut-button { padding: 15px 14px; }
 .pause-actions { display: grid; gap: 8px; margin-bottom: 20px; }
-#pause-controls { margin: 0; padding: 0; list-style: none; font: 500 18px/1.2 var(--ui); letter-spacing: 0.03em; color: var(--paper); }
-#pause-controls li { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-top: 1px solid var(--hairline); }
-#pause-controls span:last-child { color: var(--muted); text-align: right; }
+.control-list { margin: 0; padding: 0; list-style: none; font: 500 18px/1.2 var(--ui); letter-spacing: 0.03em; color: var(--paper); }
+.control-list li { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-top: 1px solid var(--hairline); }
+.control-list span:last-child { color: var(--muted); text-align: right; }
 
 /* --- Camera setup: a large mirrored view so you can check your position --- */
 #setup-title, #setup-back { display: none; }
@@ -86,15 +92,18 @@ body.camera-setup #setup-back { display: block; position: absolute; top: 24px; l
 #mode-name, #timer { position: absolute; left: 0; padding: 7px 70px 7px 28px; background: linear-gradient(90deg, rgba(23, 24, 27, 0.62), rgba(23, 24, 27, 0)); text-shadow: 0 1px 4px rgba(20, 20, 30, 0.6); }
 #mode-name { top: 20px; font: 400 21px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper); }
 #timer { top: 55px; right: auto; border-radius: 0; font: 400 34px/1 var(--display); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--gold-hot); }
-#petal-counter { position: absolute; left: 0; top: 55px; padding: 7px 70px 7px 28px; background: linear-gradient(90deg, rgba(23, 24, 27, 0.62), rgba(23, 24, 27, 0)); text-shadow: 0 1px 4px rgba(20, 20, 30, 0.6); transform-origin: 28px 50%; }
-#petal-counter:not([hidden]) { display: flex; align-items: baseline; gap: 10px; }
-#petal-count { font: 400 32px/1 var(--display); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--gold-hot); }
-#petal-label { font: 600 17px/1 var(--ui); letter-spacing: 0.1em; text-transform: uppercase; }
-#petal-marker { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; font: 600 16px/1 var(--ui); letter-spacing: 0.06em; text-shadow: 0 1px 4px rgba(20, 20, 30, 0.85); will-change: transform; }
-.petal-pointer { width: 13px; height: 13px; background: var(--gold); transform: rotate(45deg); box-shadow: 0 0 0 1.5px rgba(23, 24, 27, 0.55); }
-#petal-marker.edge .petal-pointer { width: 0; height: 0; background: none; box-shadow: none; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 17px solid var(--gold); transform: rotate(var(--point, 0deg)); filter: drop-shadow(0 1px 2px rgba(23, 24, 27, 0.7)); }
-#petal-toast { position: absolute; top: 16%; left: 50%; padding: 13px 30px; background: var(--ink); color: var(--gold-hot); font: 400 26px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; text-shadow: none; white-space: nowrap; clip-path: var(--cut); opacity: 0; transform: translate(-50%, -10px); transition: opacity 0.25s, transform 0.25s; }
-#petal-toast.show { opacity: 1; transform: translate(-50%, 0); }
+#progress-counter { position: absolute; left: 0; top: 55px; padding: 7px 70px 7px 28px; background: linear-gradient(90deg, rgba(23, 24, 27, 0.62), rgba(23, 24, 27, 0)); text-shadow: 0 1px 4px rgba(20, 20, 30, 0.6); transform-origin: 28px 50%; }
+#progress-counter.below-timer { top: 97px; }
+#screen-wipe { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle, #fff7e2, #ffd98f 62%, #f9b93b); }
+#screen-wipe.impact { background: radial-gradient(circle, rgba(238, 106, 47, 0.2), #ee6a2f 92%); }
+#progress-counter:not([hidden]) { display: flex; align-items: baseline; gap: 10px; }
+#progress-count { font: 400 32px/1 var(--display); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--gold-hot); }
+#progress-label { font: 600 17px/1 var(--ui); letter-spacing: 0.1em; text-transform: uppercase; }
+#guide-marker { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; font: 600 16px/1 var(--ui); letter-spacing: 0.06em; text-shadow: 0 1px 4px rgba(20, 20, 30, 0.85); will-change: transform; }
+.guide-pointer { width: 13px; height: 13px; background: var(--gold); transform: rotate(45deg); box-shadow: 0 0 0 1.5px rgba(23, 24, 27, 0.55); }
+#guide-marker.edge .guide-pointer { width: 0; height: 0; background: none; box-shadow: none; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 17px solid var(--gold); transform: rotate(var(--point, 0deg)); filter: drop-shadow(0 1px 2px rgba(23, 24, 27, 0.7)); }
+#game-toast { position: absolute; top: 16%; left: 50%; padding: 13px 30px; background: var(--ink); color: var(--gold-hot); font: 400 26px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; text-shadow: none; white-space: nowrap; clip-path: var(--cut); opacity: 0; transform: translate(-50%, -10px); transition: opacity 0.25s, transform 0.25s; }
+#game-toast.show { opacity: 1; transform: translate(-50%, 0); }
 #pause-button { position: absolute; top: 24px; right: 24px; width: auto; padding: 12px 18px; background: var(--ink); color: var(--paper); text-shadow: none; }
 #pause-button:hover { background: var(--ink-soft); }
 #speed-hud { position: absolute; left: 0; bottom: 18px; padding: 10px 70px 12px 28px; background: linear-gradient(90deg, rgba(23, 24, 27, 0.62), rgba(23, 24, 27, 0)); text-shadow: 0 1px 4px rgba(10, 40, 48, 0.6); }
@@ -106,7 +115,10 @@ body.camera-setup #setup-back { display: block; position: absolute; top: 24px; l
 #flap-status { min-width: 96px; font: 500 17px/1 var(--ui); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
 .stamina-track { width: 150px; height: 8px; background: rgba(244, 239, 225, 0.3); transform: skewX(-24deg); overflow: hidden; }
 #stamina-fill { height: 100%; width: 100%; background: var(--gold); }
-#stamina-fill.tired { background: var(--ember); }
+#stamina-fill.tired { background: #ff4d4d; }
+#stamina-warning { font: 700 15px/1 var(--ui); letter-spacing: 0.08em; text-transform: uppercase; color: #ff5a52; white-space: nowrap; text-shadow: 0 1px 3px rgba(20, 16, 24, 0.8); animation: stamina-warning-pulse 0.9s ease-in-out infinite alternate; }
+@keyframes stamina-warning-pulse { from { opacity: 1; } to { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { #stamina-warning { animation: none; } }
 #tracking-status:not([hidden]) { position: absolute; right: 26px; bottom: 28px; display: flex; align-items: center; gap: 9px; font: 600 19px/1 var(--ui); letter-spacing: 0.08em; text-transform: uppercase; text-shadow: 0 1px 5px rgba(10, 50, 58, 0.75); }
 #tracking-status svg { width: 22px; height: 18px; fill: none; stroke: var(--gold); stroke-width: 4; filter: drop-shadow(0 1px 2px rgba(10, 50, 58, 0.5)); }
 #tracking-status.lost { color: var(--gold-hot); }
@@ -124,8 +136,9 @@ body.camera-setup #setup-back { display: block; position: absolute; top: 24px; l
   .stamina-track { width: 84px; }
   #mode-name { top: 12px; padding-left: 16px; }
   #timer { top: 46px; padding-left: 16px; }
-  #petal-counter { top: 46px; padding-left: 16px; }
-  #petal-toast { font-size: 20px; }
+  #progress-counter { top: 46px; padding-left: 16px; }
+  #progress-counter.below-timer { top: 86px; }
+  #game-toast { font-size: 20px; }
   #pause-button { top: 12px; right: 12px; padding: 10px 14px; font-size: 16px; }
   #tracking-status:not([hidden]) { right: 12px; bottom: 16px; font-size: 15px; }
   #tracking-status svg { width: 16px; height: 13px; }

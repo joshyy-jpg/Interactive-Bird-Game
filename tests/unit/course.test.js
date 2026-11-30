@@ -9,7 +9,13 @@ import {
   elapsedSeconds,
   getCourseSafeZones,
   shiftCourseStart,
+  approachPoint,
+  createMissTracker,
+  updateMissTracker,
+  MISS_CONSTANTS,
 } from "../../src/course.js";
+import { resolveIslandCollision } from "../../src/islands.js";
+import { surfaceHeightAt } from "../../src/terrain.js";
 
 test("a single crossing advances exactly one checkpoint, even if fed repeatedly", () => {
   let state = createCourseState();
@@ -106,4 +112,71 @@ test("pausing before the race starts or after it ends changes nothing", () => {
   assert.equal(shiftCourseStart(idle, 30), idle);
   const finished = { ...idle, status: "finished", startTime: 100, finishTime: 150 };
   assert.equal(shiftCourseStart(finished, 30), finished);
+});
+
+test("bigger rings on easier difficulties are easier to pass through", () => {
+  const cp0 = CHECKPOINTS[0];
+  const beside = { x: cp0.x + cp0.radius + 3, y: cp0.y, z: cp0.z };
+  assert.equal(updateCourseState(createCourseState(), beside, 1).nextCheckpointIndex, 0);
+  assert.equal(updateCourseState(createCourseState(), beside, 1, 1.5).nextCheckpointIndex, 1);
+});
+
+// Flies a straight line and reports where (if anywhere) a miss is declared.
+function flyLine(ringIndex, from, to, steps = 400) {
+  let tracker = createMissTracker();
+  for (let i = 0; i <= steps; i++) {
+    const f = i / steps;
+    const p = { x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f, z: from.z + (to.z - from.z) * f };
+    const watch = updateMissTracker(tracker, ringIndex, p);
+    tracker = watch.tracker;
+    if (watch.missed) return p;
+  }
+  return null;
+}
+
+test("flying past a ring counts as a miss soon after the overshoot", () => {
+  const ring = CHECKPOINTS[2];
+  const passing = 30; // beside it, outside the ring
+  const where = flyLine(2, { x: ring.x + passing, y: ring.y, z: ring.z - 200 }, { x: ring.x + passing, y: ring.y, z: ring.z + 200 });
+  assert.ok(where, "should have been declared a miss");
+  assert.ok(where.z > ring.z, "only once it's past the ring");
+  assert.ok(where.z < ring.z + 80, `declared late, at ${where.z - ring.z} past`);
+});
+
+test("flying over the top of a ring also counts as a miss", () => {
+  const ring = CHECKPOINTS[2];
+  assert.ok(flyLine(2, { x: ring.x, y: ring.y + 40, z: ring.z - 200 }, { x: ring.x, y: ring.y + 40, z: ring.z + 200 }));
+});
+
+test("flying toward a ring is never a miss, however far away you start", () => {
+  const ring = CHECKPOINTS[2];
+  assert.equal(flyLine(2, { x: ring.x, y: ring.y, z: ring.z - 900 }, { x: ring.x, y: ring.y, z: ring.z - 25 }), null);
+});
+
+test("the wide turn at the start of a leg isn't a miss, but flying off the wrong way is", () => {
+  const ring = CHECKPOINTS[2];
+  const start = { x: ring.x, y: ring.y, z: ring.z - 300 };
+  const turnWide = { x: ring.x, y: ring.y, z: ring.z - 300 - MISS_CONSTANTS.offCourseMargin + 10 };
+  assert.equal(flyLine(2, start, turnWide), null);
+  assert.ok(flyLine(2, start, { x: ring.x, y: ring.y, z: ring.z - 900 }));
+});
+
+test("a new ring starts with a clean slate", () => {
+  const ring = CHECKPOINTS[1];
+  const near = updateMissTracker(createMissTracker(), 0, CHECKPOINTS[0]).tracker;
+  const onNext = updateMissTracker(near, 1, { x: ring.x, y: ring.y, z: ring.z - 200 });
+  assert.equal(onNext.tracker.closest, 200);
+  assert.equal(onNext.missed, false);
+});
+
+test("another try starts in front of the ring, level with it and facing it", () => {
+  CHECKPOINTS.forEach((ring, i) => {
+    const spot = approachPoint({ ...createCourseState(), nextCheckpointIndex: i });
+    assert.ok(Math.abs(Math.hypot(ring.x - spot.x, ring.z - spot.z) - MISS_CONSTANTS.approachBack) < 1e-6);
+    assert.equal(spot.y, ring.y);
+    const ahead = { x: spot.x + Math.sin(spot.heading) * MISS_CONSTANTS.approachBack, z: spot.z + Math.cos(spot.heading) * MISS_CONSTANTS.approachBack };
+    assert.ok(Math.hypot(ahead.x - ring.x, ahead.z - ring.z) < 1e-6, "must point straight at the ring");
+    assert.equal(resolveIslandCollision(spot).hit, false, `ring ${i} approach is inside an island`);
+    assert.ok(spot.y > surfaceHeightAt(spot.x, spot.z) + 4, `ring ${i} approach is too low`);
+  });
 });

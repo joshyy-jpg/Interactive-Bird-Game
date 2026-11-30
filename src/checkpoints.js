@@ -9,9 +9,10 @@ import { CHECKPOINTS } from "./course.js";
  * Builds one glowing gold ring per checkpoint in course.js's CHECKPOINTS list:
  * a polished gold torus, a thin inner band, and a soft additive glow shell.
  * @param {THREE.Scene} scene
+ * @param {number} [ringScale] - difficulty's ring size multiplier
  * @returns {{updateVisuals: (nextCheckpointIndex: number) => void, animate: (time: number) => void, dispose: () => void}}
  */
-export function createCheckpoints(scene) {
+export function createCheckpoints(scene, ringScale = 1) {
   const looks = {
     next: {
       ring: new THREE.MeshStandardMaterial({ color: 0xffd56e, emissive: 0xffaa2a, emissiveIntensity: 0.9, metalness: 0.45, roughness: 0.3 }),
@@ -29,7 +30,7 @@ export function createCheckpoints(scene) {
   const geometries = [];
 
   const rings = CHECKPOINTS.map((cp, i) => {
-    const radius = cp.radius * 0.8;
+    const radius = cp.radius * 0.8 * ringScale;
     const gate = new THREE.Group();
     // TorusGeometry's ring already lies in the vertical XY plane with its hole
     // facing local +Z by default — exactly a standing gate facing this game's
