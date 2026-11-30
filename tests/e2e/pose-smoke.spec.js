@@ -28,7 +28,16 @@ async function launch(page, { control = "keyboard", mode = "free" } = {}) {
   await page.click(`[data-control=${control}]`);
   await page.click(mode === "trial" ? "#mode-select-time-trial" : "#mode-select-free-roam");
   await page.click("#start-flight");
-  await page.click("#how-continue");
+  await page.click("#how-skip");
+}
+
+// On the How to play slides, presses Next until the named slide is showing.
+async function goToSlide(page, title) {
+  for (let i = 0; i < 12; i++) {
+    if ((await page.locator("#how-title").textContent()) === title) return;
+    await page.click("#how-continue");
+  }
+  throw new Error(`no slide titled ${title}`);
 }
 
 function collectConsoleErrors(page) {
@@ -283,7 +292,8 @@ test("sky petals: collecting counts up, a full bloom opens the next, Time Trial 
   expect(await page.evaluate(() => window.__birdGame.petalRun ?? null)).toBe(null);
 });
 
-test("Play opens How to play for the chosen controls and mode, and Back returns to the menu", async ({ page }) => {
+test("Play opens slides showing each control, with a silhouette for camera and keys for keyboard", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
   await page.goto("/");
   const how = page.locator("#how-to-play");
   await expect(how).toBeHidden();
@@ -292,27 +302,51 @@ test("Play opens How to play for the chosen controls and mode, and Back returns 
   await page.click("#start-flight");
   await expect(how).toBeVisible();
   await expect(page.locator("#mode-select")).toBeHidden();
-  await expect(how).toContainText("Lean, or tip your arms");
-  await expect(how).toContainText("sky petals");
-  await expect(how).toContainText("Esc");
-  await expect(page.locator("#how-continue")).toHaveText("Set up camera");
+  await expect(page.locator("#how-title")).toHaveText("Get in frame");
+  await expect(page.locator("#how-art svg.person")).toBeVisible();
 
+  // Each camera control has its own slide with the silhouette doing that motion.
+  for (const [title, pose] of [["Lean to steer", "lean"], ["Or tip your arms", "tip"], ["Flap to speed up", "flap"], ["Arms up to climb", "climb"], ["Arms down to dive", "dive"]]) {
+    await page.click("#how-continue");
+    await expect(page.locator("#how-title")).toHaveText(title);
+    await expect(page.locator(`#how-art svg.pose-${pose}`)).toBeVisible();
+  }
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("#how-title")).toHaveText("Arms up to climb");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#how-title")).toHaveText("Arms down to dive");
+
+  await goToSlide(page, "Collect sky petals");
+  await goToSlide(page, "Flying tips");
+  await expect(page.locator("#how-continue")).toHaveText("Set up camera");
+  await expect(page.locator("#how-step")).toHaveText("9 / 9");
+
+  // Back up to the first slide, then out to the menu.
+  for (let i = 0; i < 8; i++) await page.click("#how-back");
+  await expect(page.locator("#how-title")).toHaveText("Get in frame");
+  await expect(page.locator("#how-back")).toHaveText("Menu");
   await page.click("#how-back");
   await expect(how).toBeHidden();
   await expect(page.locator("#mode-select")).toBeVisible();
 
+  // Opening a second time still works, and keyboard gets key pictures.
   await page.click("[data-control=keyboard]");
   await page.click("#mode-select-time-trial");
   await page.click("#start-flight");
-  await expect(how).toContainText("Hold Space");
-  await expect(how).not.toContainText("tip your arms");
-  await expect(how).toContainText("gold rings");
-  await expect(how).not.toContainText("sky petals");
+  await expect(page.locator("#how-title")).toHaveText("Steer");
+  await expect(page.locator("#how-art kbd").first()).toBeVisible();
+  await expect(page.locator("#how-art svg.person")).toHaveCount(0);
+  await goToSlide(page, "Flap to speed up");
+  await expect(page.locator("#how-art")).toContainText("Space");
+  await goToSlide(page, "Fly through 8 rings");
+  await goToSlide(page, "Dodge the obstacles");
+  await goToSlide(page, "Flying tips");
   await expect(page.locator("#how-continue")).toHaveText("Start flying");
 
   await page.click("#how-continue");
   await page.waitForFunction(() => window.__birdGame.state === "FLYING");
   await expect(how).toBeHidden();
+  expect(errors).toEqual([]);
 });
 
 test("Time Trial: hitting an obstacle resets to the last ring with a protected flight", async ({ page }) => {
@@ -393,12 +427,14 @@ test("difficulty appears only for Time Trial, and changes the race", async ({ pa
   await page.click("[data-difficulty=hard]");
   await page.click("[data-control=keyboard]");
   await page.click("#start-flight");
-  await expect(page.locator("#how-to-play")).toContainText("fly back to it yourself");
-  await page.click("#how-back");
+  await goToSlide(page, "Fly through 8 rings");
+  await expect(page.locator("#how-text")).toContainText("fly back to it yourself");
+  for (let i = 0; i < 12 && (await page.locator("#mode-select").isHidden()); i++) await page.click("#how-back");
   await page.click("[data-difficulty=easy]");
   await page.click("#start-flight");
-  await expect(page.locator("#how-to-play")).toContainText("brought back to try it again");
-  await page.click("#how-continue");
+  await goToSlide(page, "Fly through 8 rings");
+  await expect(page.locator("#how-text")).toContainText("brought back to try it again");
+  await page.click("#how-skip");
   await page.waitForFunction(() => window.__birdGame.state === "FLYING");
   await expect(page.locator("#mode-name")).toHaveText("Time trial \u00b7 Easy");
   expect(await page.evaluate(() => window.__birdGame.difficulty)).toBe("easy");
@@ -420,7 +456,7 @@ test("missing a ring brings you back in front of it to try again", async ({ page
   await page.click("[data-control=keyboard]");
   await page.click("#mode-select-time-trial");
   await page.click("#start-flight");
-  await page.click("#how-continue");
+  await page.click("#how-skip");
   await page.waitForFunction(() => window.__birdGame.state === "FLYING");
   await page.waitForTimeout(200);
   await missRingOne(page);
@@ -440,10 +476,27 @@ test("on Hard a missed ring is left to you", async ({ page }) => {
   await page.click("#mode-select-time-trial");
   await page.click("[data-difficulty=hard]");
   await page.click("#start-flight");
-  await page.click("#how-continue");
+  await page.click("#how-skip");
   await page.waitForFunction(() => window.__birdGame.state === "FLYING");
   await page.waitForTimeout(200);
   await missRingOne(page);
   await page.waitForTimeout(2500);
   expect(await page.evaluate(() => window.__birdGame.respawnPhase ?? null)).toBe(null);
+});
+
+test("flapping too much shows a small red low-stamina warning, which clears after resting", async ({ page }) => {
+  await page.goto("/");
+  await launch(page);
+  await page.waitForFunction(() => window.__birdGame.state === "FLYING");
+  const warning = page.locator("#stamina-warning");
+  await expect(warning).toBeHidden();
+  await page.keyboard.down("Space");
+  await page.evaluate(() => { window.__birdGame.flightState.stamina = 0.2; });
+  await expect(warning).toBeVisible();
+  await expect(warning).toHaveText("Low stamina");
+  await expect(page.locator("#stamina-fill")).toHaveClass(/tired/);
+  const box = await warning.boundingBox();
+  expect(box.height).toBeLessThan(24); // deliberately small
+  await page.keyboard.up("Space");
+  await expect(warning).toBeHidden({ timeout: 8000 });
 });

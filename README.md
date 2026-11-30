@@ -131,6 +131,7 @@ npm run test:e2e  # browser smoke test (boots the app, checks it reaches "flying
 | `src/petals.js` / `src/petalModels.js` | Sky petal placement and collecting; their 3D models. |
 | `src/obstacles.js` / `src/obstacleModels.js` | Time Trial obstacles and hit detection; their 3D models. |
 | `src/respawn.js` / `src/respawnEffects.js` | The crash reset sequence and how it looks. |
+| `src/tutorial.js` / `src/tutorialSlides.js` / `src/tutorialArt.js` | The How to play slides, their text and their pictures. |
 | `src/checkpoints.js` | The glowing gold checkpoint rings. |
 | `src/bird.js` | The bird's 3D shape and flapping wings. |
 | `src/scene.js` / `src/world.js` | Lighting, seabed and islets, clouds, and the chase camera. |
@@ -144,7 +145,7 @@ animated 3D preview, then choose Camera or Keyboard and Free Roam or Time Trial.
 Each bird has a distinct silhouette, plumage, beak, and layered flight feathers;
 flight physics are shared across characters.
 
-**Play** opens a How to play screen with the controls and goal for your choices.
+**Play** opens How to play slides, one control per slide, with a silhouette acting out each camera motion (or the keys to press) next to what your bird does. **Skip** jumps past them.
 
 Camera is the default. Continuing from How to play opens **Camera setup**, which shows a large mirrored view, waits until
 you're in frame, then counts down while you hold steady. Keyboard skips camera setup:

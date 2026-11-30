@@ -69,8 +69,6 @@ button { font: inherit; }
 #pause-menu.open { display: block; }
 #how-to-play { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(780px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto; text-align: left; }
 #how-to-play.open { display: block; }
-.how-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 30px; }
-#how-to-play p { margin: 0 0 16px; font: 400 15px/1.42 var(--body); }
 .how-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; margin-top: 18px; }
 .how-actions .cut-button { padding: 15px 14px; }
 .pause-actions { display: grid; gap: 8px; margin-bottom: 20px; }
@@ -117,7 +115,10 @@ body.camera-setup #setup-back { display: block; position: absolute; top: 24px; l
 #flap-status { min-width: 96px; font: 500 17px/1 var(--ui); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
 .stamina-track { width: 150px; height: 8px; background: rgba(244, 239, 225, 0.3); transform: skewX(-24deg); overflow: hidden; }
 #stamina-fill { height: 100%; width: 100%; background: var(--gold); }
-#stamina-fill.tired { background: var(--ember); }
+#stamina-fill.tired { background: #ff4d4d; }
+#stamina-warning { font: 700 15px/1 var(--ui); letter-spacing: 0.08em; text-transform: uppercase; color: #ff5a52; white-space: nowrap; text-shadow: 0 1px 3px rgba(20, 16, 24, 0.8); animation: stamina-warning-pulse 0.9s ease-in-out infinite alternate; }
+@keyframes stamina-warning-pulse { from { opacity: 1; } to { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { #stamina-warning { animation: none; } }
 #tracking-status:not([hidden]) { position: absolute; right: 26px; bottom: 28px; display: flex; align-items: center; gap: 9px; font: 600 19px/1 var(--ui); letter-spacing: 0.08em; text-transform: uppercase; text-shadow: 0 1px 5px rgba(10, 50, 58, 0.75); }
 #tracking-status svg { width: 22px; height: 18px; fill: none; stroke: var(--gold); stroke-width: 4; filter: drop-shadow(0 1px 2px rgba(10, 50, 58, 0.5)); }
 #tracking-status.lost { color: var(--gold-hot); }
@@ -129,8 +130,6 @@ body.camera-setup #setup-back { display: block; position: absolute; top: 24px; l
 @media (max-width: 700px) {
   .menu-panel { width: 100%; padding: 22px 24px; clip-path: none; background: rgba(31, 33, 36, 0.93); }
   .preview-caption { display: none; }
-  .how-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  #how-to-play h2 { font-size: 32px; }
   #instructions { max-width: 90%; bottom: 112px; font-size: 18px; }
   #speed-hud { bottom: 8px; padding-left: 16px; padding-right: 30px; }
   #speed-value { font-size: 38px; }

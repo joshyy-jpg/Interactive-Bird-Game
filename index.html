@@ -150,6 +150,7 @@
       }
     </style>
     <link rel="stylesheet" href="/src/menu.css" />
+    <link rel="stylesheet" href="/src/tutorial.css" />
   </head>
   <body>
     <div id="app">
@@ -173,6 +174,7 @@
           <div class="stamina-row">
             <span id="flap-status">Stamina 100%</span>
             <div class="stamina-track" role="progressbar" aria-label="Flap stamina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="stamina-fill"></div></div>
+            <span id="stamina-warning" role="status" hidden>Low stamina</span>
           </div>
         </div>
         <div id="tracking-status" hidden>
@@ -225,22 +227,18 @@
         </div>
         <button id="pause-button" class="panel cut-button" hidden>Pause [Esc]</button>
         <div id="how-to-play" class="panel" role="dialog" aria-labelledby="how-to-play-title">
-          <h2 id="how-to-play-title">How to play</h2>
-          <div class="how-grid">
-            <div>
-              <div class="section-label">Controls</div>
-              <ul id="how-controls" class="control-list"></ul>
-            </div>
-            <div>
-              <div class="section-label">Your goal</div>
-              <p id="how-goal"></p>
-              <div class="section-label">Flying tips</div>
-              <p id="how-tip"></p>
-            </div>
+          <div class="how-top">
+            <span class="how-heading" id="how-to-play-title">How to play</span>
+            <span id="how-step"></span>
+            <button id="how-skip">Skip</button>
           </div>
+          <div id="how-art" aria-hidden="true"></div>
+          <h2 id="how-title"></h2>
+          <p id="how-text" aria-live="polite"></p>
+          <div id="how-dots"></div>
           <div class="how-actions">
             <button id="how-back" class="cut-button outline">Back</button>
-            <button id="how-continue" class="cut-button solid">Set up camera</button>
+            <button id="how-continue" class="cut-button solid">Next</button>
           </div>
         </div>
         <div id="pause-menu" class="panel" role="dialog" aria-labelledby="pause-title">

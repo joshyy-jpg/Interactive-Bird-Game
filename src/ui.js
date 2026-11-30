@@ -1,5 +1,5 @@
-import { CHECKPOINTS } from "./course.js";
-import { DIFFICULTIES, DEFAULT_DIFFICULTY } from "./difficulty.js";
+import { DEFAULT_DIFFICULTY } from "./difficulty.js";
+import { openTutorial } from "./tutorial.js";
 
 const messageEl = document.getElementById("message");
 const calibrationBarFillEl = document.getElementById("calibration-bar-fill");
@@ -57,14 +57,7 @@ export function showError(text) {
   hideMessage();
 }
 
-const howControlsEl = document.getElementById("how-controls");
-const howGoalEl = document.getElementById("how-goal");
-const howTipEl = document.getElementById("how-tip");
-const howPanelEl = document.getElementById("how-to-play");
-const howBackBtn = document.getElementById("how-back");
-const howContinueBtn = document.getElementById("how-continue");
-
-// Shared by How to play and the pause screen, so the two can't disagree.
+// What the pause screen lists.
 const CONTROL_ROWS = {
   motion: [
     ["Steer", "Lean, or tip your arms"],
@@ -82,18 +75,6 @@ const CONTROL_ROWS = {
   ],
 };
 
-const HOW_TO_PLAY_GOALS = {
-  freeRoam: "Follow the gold marker to collect 8 sky petals around the floating islands. Finish a set and a new one opens.",
-  timeTrial: `Fly through the ${CHECKPOINTS.length} gold rings in order, climbing and diving to reach them. Dodge the spiked crystals and pillars: hit one and you're sent back to your last ring while the clock keeps running.`,
-};
-
-const FLIGHT_TIP =
-  "Flapping uses stamina, so glide to refill it. Dive to build speed, then pull up for a big climb. Glowing wind streams give a boost.";
-const HOW_TO_PLAY_TIPS = {
-  motion: `Stand back so your head, shoulders and hips are in view. ${FLIGHT_TIP}`,
-  keyboard: FLIGHT_TIP,
-};
-
 function fillControlList(listEl, rows) {
   listEl.replaceChildren(
     ...rows.map(([action, input]) => {
@@ -106,17 +87,6 @@ function fillControlList(listEl, rows) {
       return row;
     })
   );
-}
-
-/** Fills in the How to play screen for the player's choices. */
-function renderHowToPlay(control, mode, difficulty) {
-  fillControlList(howControlsEl, [...CONTROL_ROWS[control], ["Pause", "Esc"]]);
-  const missNote = DIFFICULTIES[difficulty].missRecovery
-    ? " Miss a ring and you'll be brought back to try it again."
-    : " On Hard, miss a ring and you'll have to fly back to it yourself.";
-  howGoalEl.textContent = HOW_TO_PLAY_GOALS[mode] + (mode === "timeTrial" ? missNote : "");
-  howTipEl.textContent = HOW_TO_PLAY_TIPS[control];
-  howContinueBtn.textContent = START_COPY[control].continueLabel;
 }
 
 const START_COPY = {
@@ -163,25 +133,20 @@ export function selectMode() {
         press(difficultyButtons, button);
       })
     );
-    // Play opens How to play; only its continue button actually starts the game.
+    // Play opens the How to play slides; finishing or skipping them starts the game.
     startFlightBtn.addEventListener("click", () => {
-      renderHowToPlay(control, mode, difficulty);
       modeSelectEl.style.display = "none";
-      howPanelEl.classList.add("open");
-      howContinueBtn.focus({ preventScroll: true });
+      openTutorial({
+        control,
+        mode,
+        difficulty,
+        finalLabel: START_COPY[control].continueLabel,
+        onBack: () => {
+          modeSelectEl.style.display = "block";
+        },
+        onDone: () => resolve({ mode, motion: control === "motion", difficulty }),
+      });
     });
-    howBackBtn.addEventListener("click", () => {
-      howPanelEl.classList.remove("open");
-      modeSelectEl.style.display = "block";
-    });
-    howContinueBtn.addEventListener(
-      "click",
-      () => {
-        howPanelEl.classList.remove("open");
-        resolve({ mode, motion: control === "motion", difficulty });
-      },
-      { once: true }
-    );
   });
 }
 

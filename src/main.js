@@ -58,6 +58,7 @@ const STATE = {
 };
 
 const BEST_TIME_KEY = "birdgame.bestTime.v4"; // one record per difficulty
+const LOW_STAMINA = 0.3; // warn just before flaps start weakening, at 25% (flight.js)
 const GUIDE_HIDE_DISTANCE = 90; // a target this close and on screen doesn't need the guide marker
 const MENU_VIEW_CENTER = { x: 0, y: 80, z: 0 };
 
@@ -280,6 +281,7 @@ async function main() {
   const speedValue = document.getElementById("speed-value");
   const staminaFill = document.getElementById("stamina-fill");
   const staminaTrack = staminaFill.parentElement;
+  const staminaWarning = document.getElementById("stamina-warning");
   const flapStatus = document.getElementById("flap-status");
   const flightStatus = document.getElementById("flight-status");
   let lastTime = performance.now();
@@ -538,7 +540,9 @@ async function main() {
     speedValue.textContent = Math.round(flightState.forwardSpeed);
     const staminaPercent = Math.round(flightState.stamina * 100);
     staminaFill.style.width = `${flightState.stamina * 100}%`;
-    staminaFill.classList.toggle("tired", flightState.stamina < 0.25);
+    const staminaLow = flightState.stamina < LOW_STAMINA;
+    staminaFill.classList.toggle("tired", staminaLow);
+    staminaWarning.hidden = !staminaLow;
     staminaTrack.setAttribute("aria-valuenow", staminaPercent);
     flapStatus.textContent = `Stamina ${staminaPercent}%`;
     flightStatus.textContent =

@@ -1,0 +1,15 @@
+# Netlify builds the game with Vite and serves the result from dist/.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  # Vite 8 needs a recent Node.
+  NODE_VERSION = "22"
+
+# The camera only works over HTTPS, which Netlify provides; this also lets the
+# page (and only the page) ask for it.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Permissions-Policy = "camera=(self)"
